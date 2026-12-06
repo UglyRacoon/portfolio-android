@@ -66,7 +66,9 @@ fun InstrumentScreen(vm: InstrumentViewModel, onBack: () -> Unit) {
                 item { CouponsSection(ui.couponBars, ui.coupons) }
             } else {
                 // Прошедшие выплаты из базы и оценочные будущие из аналитики; новые сверху
-                val dividends = (ui.dividends + s.estimatedDividends).sortedByDescending { it.date }
+                val dividends = (ui.dividends + s.estimatedDividends + s.pastDividends)
+                    .distinctBy { it.date to it.amount }
+                    .sortedByDescending { it.date }
                 item { PaymentsSection("Дивиденды", dividends, "Дивидендов нет") }
             }
             operationsSection(s.ops)

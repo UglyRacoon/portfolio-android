@@ -15,6 +15,7 @@ import ru.portfolio.app.data.repo.AnalyticsRepository
 import ru.portfolio.app.data.repo.PortfolioRepository
 import ru.portfolio.app.domain.model.AssetRow
 import ru.portfolio.app.domain.model.Operation
+import ru.portfolio.app.domain.model.OperationType
 import ru.portfolio.app.domain.model.PayoutKind
 import ru.portfolio.app.domain.model.PayoutStatus
 import ru.portfolio.app.ui.charts.BarItem
@@ -57,6 +58,8 @@ data class InstrumentState(
     val series: List<ChartSeries> = emptyList(),
     /** Оценочные будущие дивиденды из аналитики (статус ESTIMATED); объявленные уже есть в dividends. */
     val estimatedDividends: List<PayLine> = emptyList(),
+    /** Прошедшие дивиденды из журнала операций; dividend_event может быть пустым. */
+    val pastDividends: List<PayLine> = emptyList(),
 )
 
 class InstrumentViewModel(
@@ -75,7 +78,15 @@ class InstrumentViewModel(
         reload()
         viewModelScope.launch {
             portfolios.observeInstrumentOperations(instrumentId).collect { ops ->
-                _state.update { it.copy(ops = ops.sortedByDescending { o -> epochDate(o.tradeDate) ?: LocalDate.MIN }.map(::opLine)) }
+                val past = ops.filter { it.type == OperationType.DIVIDEND }.mapNotNull { o ->
+                    epochDate(o.tradeDate)?.let { PayLine(it, moneyOf(o.amountMinor), "Получено") }
+                }.sortedByDescending { it.date }
+                _state.update {
+                    it.copy(
+                        ops = ops.sortedByDescending { o -> epochDate(o.tradeDate) ?: LocalDate.MIN }.map(::opLine),
+                        pastDividends = past,
+                    )
+                }
             }
         }
     }
