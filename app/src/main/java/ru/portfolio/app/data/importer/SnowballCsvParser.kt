@@ -64,12 +64,19 @@ object SnowballCsvParser {
                 "REPAYMENT" -> OperationType.REDEMPTION
                 "FEE" -> OperationType.FEE
                 "TAX" -> OperationType.TAX
-                "SPLIT" -> {
-                    skipped++
-                    notes += "Сплит ${symbol} ${cell(cDate)}: в CSV нет нового количества, операция пропущена"
-                    continue
-                }
+                "SPLIT" -> null
                 else -> null
+            }
+            if (event == "SPLIT") {
+                // Сплит не применяется автоматически (в CSV нет коэффициента), но строка видна в предпросмотре как ошибка
+                rows += ParsedRow(
+                    index = rows.size, source = "CSV · SPLIT", date = date, secondsOfDay = seconds, type = null,
+                    ticker = if (isin == null) Parse.ticker(symbol) else null, isin = isin,
+                    name = if (isin != null || Parse.ticker(symbol) != null) null else symbol,
+                    currency = currency, note = cell(cNote).takeIf { it.isNotEmpty() },
+                    errors = listOf("Сплит ${symbol}: в CSV нет коэффициента, добавьте корректировку вручную")
+                )
+                continue
             }
             if (type == null) {
                 skipped++

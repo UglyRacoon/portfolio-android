@@ -69,7 +69,8 @@ class ImportService(
             val date = r.date
             val type = r.type
             val fp = if (date != null && type != null) {
-                val key = r.ticker ?: r.isin ?: Parse.norm(r.name)
+                // Ключ по сопоставленному инструменту: один и тот же бумага из разных отчётов даёт один отпечаток
+                val key = ImportDedup.instrumentKey(matches[i].instrumentId, r)
                 val amount = r.effectiveAmountMinor() ?: 0L
                 val sig = "$date|${type.name}|$key|${r.qty}|${r.price}|$amount"
                 val n = counters[sig] ?: 0

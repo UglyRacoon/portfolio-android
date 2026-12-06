@@ -89,7 +89,8 @@ object Money {
         s = when {
             lastComma >= 0 && lastDot >= 0 ->
                 if (lastComma > lastDot) s.replace(".", "").replace(',', '.') else s.replace(",", "")
-            lastComma >= 0 -> s.replace(',', '.')
+            lastComma >= 0 -> if (s.count { it == ',' } > 1) s.replace(",", "") else s.replace(',', '.')
+            s.count { it == '.' } > 1 -> s.replace(".", "")
             else -> s
         }
         return s.toBigDecimalOrNull()

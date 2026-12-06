@@ -11,7 +11,7 @@ import kotlin.math.floor
 
 object Parse {
     private val SPACES = Regex("[\\s\\u00A0\\u2007\\u2009\\u202F]+")
-    private val NUM_CLEAN = Regex("[^0-9,.+\\-eE()\\u2212\\u2013]")
+    private val NUM_CLEAN = Regex("[^0-9,.+\\-()\\u2212\\u2013]")
     private val NUM_OK = Regex("^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$")
     private val DMY = Regex("(?<!\\d)(\\d{1,2})[./](\\d{1,2})[./](\\d{4}|\\d{2})(?!\\d)")
     private val YMD = Regex("(?<!\\d)(\\d{4})-(\\d{2})-(\\d{2})(?!\\d)")
@@ -135,12 +135,23 @@ object Parse {
         return if (TICKER.matches(s) && isin(s) == null) s.uppercase() else null
     }
 
+    /**
+     * Налоговая строка: описание начинается с признака налога («Налог с дивидендов», «Удержан налог…»).
+     * Описание выплаты, где налог упомянут после названия («Выплата дивидендов… Налог удержан»), таковой не считается.
+     */
+    fun isTaxText(text: String?): Boolean {
+        val n = norm(text)
+        return n.startsWith("налог") || n.startsWith("ндфл") ||
+            (n.contains("налог") && (n.startsWith("удержан") || n.startsWith("списан")))
+    }
+
     fun guessType(text: String?): OperationType? {
         val n = norm(text)
         if (n.isEmpty()) return null
         fun has(vararg k: String) = k.any { n.contains(it) }
         val securities = has("ценн", "ц/б", "бумаг")
         return when {
+            isTaxText(text) -> OperationType.TAX
             has("конверт", "обмен валют") -> OperationType.FX_EXCHANGE
             securities && has("зачисл", "ввод", "поступл") -> OperationType.TRANSFER_IN
             securities && has("списан", "вывод") -> OperationType.TRANSFER_OUT
@@ -189,6 +200,15 @@ object Parse {
         val n = norm(header)
         return n.contains("%") || n.contains("процент") || n.contains("номинал")
     }
+}
+
+/**
+ * Ключ инструмента для дедупликации. Если строка сопоставлена с инструментом в базе, используется его id:
+ * один и тот же бумаги из XLSX (тикер) и HTML (ISIN) дают одинаковый ключ. Иначе — тикер, ISIN или название.
+ */
+object ImportDedup {
+    fun instrumentKey(instrumentId: Long?, r: ParsedRow): String =
+        if (instrumentId != null) "id:$instrumentId" else (r.ticker ?: r.isin ?: Parse.norm(r.name))
 }
 
 object RowFingerprint {

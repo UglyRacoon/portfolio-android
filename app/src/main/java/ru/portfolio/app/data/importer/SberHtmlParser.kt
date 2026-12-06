@@ -110,9 +110,11 @@ object SberHtmlParser {
                     val inn = Parse.minorOf(c(cIn)) ?: 0L
                     val out = Parse.minorOf(c(cOut)) ?: 0L
                     val n = Parse.norm(desc)
+                    // Порядок важен: налог с дивидендов — это TAX, а не DIVIDEND; «Вывод дивидендов» — не WITHDRAW.
                     val type = when {
+                        Parse.isTaxText(desc) -> OperationType.TAX
                         n.contains("пополнен") -> OperationType.DEPOSIT
-                        n.contains("вывод") -> OperationType.WITHDRAW
+                        n.startsWith("вывод") && !n.contains("дивиденд") && !n.contains("купон") -> OperationType.WITHDRAW
                         n.contains("купон") -> OperationType.COUPON
                         n.contains("амортизац") -> OperationType.AMORTIZATION
                         n.contains("дивиденд") -> OperationType.DIVIDEND
@@ -152,6 +154,7 @@ object SberHtmlParser {
                     if (amount <= 0 || desc.isEmpty()) continue
                     val n = Parse.norm(desc)
                     val type = when {
+                        Parse.isTaxText(desc) -> OperationType.TAX
                         n.contains("дивиденд") -> OperationType.DIVIDEND
                         n.contains("купон") -> OperationType.COUPON
                         else -> continue
@@ -220,7 +223,12 @@ private object Html {
         s = s.replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
             .replace("&lt;", "<").replace("&gt;", ">").replace("&#160;", " ")
             .replace("&mdash;", "—").replace("&ndash;", "–")
-        s = Regex("&#(\\d+);").replace(s) { m -> m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: "" }
+            .replace("&laquo;", "«").replace("&raquo;", "»").replace("&ruble;", "₽")
+        // Числовые ссылки: только допустимые кодовые точки (>65535 раньше давали мусор через toChar)
+        s = Regex("&#(\\d{1,7});").replace(s) { m ->
+            val cp = m.groupValues[1].toIntOrNull()
+            if (cp != null && cp in 1..0x10FFFF) String(Character.toChars(cp)) else ""
+        }
         return s.replace(Regex("\\s+"), " ").trim()
     }
 }

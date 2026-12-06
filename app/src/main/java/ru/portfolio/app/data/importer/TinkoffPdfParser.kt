@@ -246,10 +246,13 @@ object TinkoffPdfParser {
         }
     }
 
-    private fun opType(t: String, credit: Boolean?): OperationType? = when {
+    /**
+     * Тип операции денежного раздела. Порядок важен: «Пополнение валютного счёта» — это пополнение,
+     * а не обмен валюты; «Списание денежных средств» — вывод, а не списание бумаг.
+     */
+    internal fun opType(t: String, credit: Boolean?): OperationType? = when {
         "налог" in t -> OperationType.TAX
         "комисс" in t -> OperationType.FEE
-        "валют" in t || "конверт" in t -> OperationType.FX_EXCHANGE
         "дивиденд" in t -> OperationType.DIVIDEND
         "купон" in t -> OperationType.COUPON
         "амортиз" in t -> OperationType.AMORTIZATION
@@ -257,10 +260,17 @@ object TinkoffPdfParser {
         "процент" in t -> OperationType.INTEREST
         "пополнен" in t || "ввод" in t || "внесен" in t || "зачислен" in t -> OperationType.DEPOSIT
         "вывод" in t || "вывед" in t -> OperationType.WITHDRAW
+        isFxText(t) -> OperationType.FX_EXCHANGE
         "перевод" in t -> if (credit == true) OperationType.TRANSFER_IN else OperationType.TRANSFER_OUT
+        "списан" in t && MONEY_DEBIT.any { it in t } -> OperationType.WITHDRAW
         "списан" in t -> OperationType.WRITE_OFF
         else -> null
     }
+
+    private fun isFxText(t: String): Boolean =
+        "конверт" in t || "обмен" in t || (("покупк" in t || "продаж" in t) && "валют" in t)
+
+    private val MONEY_DEBIT = listOf("денеж", "средств", "рубл", "валют")
 
     private fun toRow(t: Tbl, r: Array<String>, src: String, index: Int): ParsedRow? {
         fun s(k: String) = t.keys[k]?.firstOrNull()?.let { r[it].trim() }?.takeIf { it.isNotEmpty() }
