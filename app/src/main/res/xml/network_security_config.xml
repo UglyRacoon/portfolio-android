@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">moex.com</domain>
+        <domain includeSubdomains="true">cbr.ru</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/moex_root_ca" />
+            <certificates src="@raw/moex_sub_ca" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>

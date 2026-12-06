@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Портфель</string>
+
+    <string name="nav_home">Главная</string>
+    <string name="nav_assets">Активы</string>
+    <string name="nav_calendar">Календарь</string>
+    <string name="nav_analytics">Аналитика</string>
+    <string name="nav_more">Ещё</string>
+
+    <string name="section_goal">Цель</string>
+    <string name="section_journal">Журнал операций</string>
+    <string name="section_import">Импорт отчёта</string>
+    <string name="section_portfolios">Портфели и счета</string>
+    <string name="section_settings">Настройки</string>
+    <string name="section_quick_actions">Быстрые действия</string>
+
+    <string name="action_add">Добавить</string>
+    <string name="action_save">Сохранить</string>
+    <string name="action_cancel">Отмена</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_edit">Изменить</string>
+    <string name="action_back">Назад</string>
+    <string name="action_close">Закрыть</string>
+    <string name="action_refresh">Обновить</string>
+    <string name="action_apply">Применить</string>
+    <string name="action_retry">Повторить</string>
+    <string name="action_import">Импортировать</string>
+    <string name="action_add_operation">Добавить операцию</string>
+
+    <string name="portfolio_all">Все портфели</string>
+    <string name="portfolio_default">Основной портфель</string>
+
+    <string name="range_1m">1М</string>
+    <string name="range_3m">3М</string>
+    <string name="range_6m">6М</string>
+    <string name="range_1y">1Г</string>
+    <string name="range_all">Всё</string>
+
+    <string name="status_data_at">Данные на %1$s</string>
+    <string name="status_data_stale">Данные устарели: %1$s</string>
+    <string name="status_offline">Нет сети, показаны сохранённые данные</string>
+    <string name="status_no_data">Нет данных</string>
+    <string name="status_updating">Обновление…</string>
+
+    <string name="empty_journal">Журнал операций пуст</string>
+    <string name="empty_assets">В портфеле нет позиций</string>
+    <string name="empty_payments">Выплат пока нет</string>
+
+    <string name="theme_system">Системная</string>
+    <string name="theme_light">Светлая</string>
+    <string name="theme_dark">Тёмная</string>
+
+    <string name="cd_switch_portfolio">Сменить портфель</string>
+    <string name="cd_quick_actions">Быстрые действия</string>
+    <string name="cd_navigate_back">Назад</string>
+</resources>
