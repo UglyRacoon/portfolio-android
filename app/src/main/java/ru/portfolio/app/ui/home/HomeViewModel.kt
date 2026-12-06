@@ -55,6 +55,7 @@ data class MoverUi(
     val valueMinor: Long,
     val changeMinor: Long,
     val changePct: Double,
+    val assetClass: String = "",
 )
 
 data class HomeUiState(
@@ -207,6 +208,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                     container.analytics.analyze(portfolioId)
                 }
                 val names: Map<Long, String> = result.rows.associate { r -> r.instrumentId to r.name }
+                val classes: Map<Long, String> = result.rows.associate { r -> r.instrumentId to r.assetClass.name }
                 val gainers = result.gainers(3)
                     .map { r ->
                         MoverUi(
@@ -216,6 +218,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                             valueMinor = 0L,
                             changeMinor = r.dayPnlMinor,
                             changePct = r.dayPct,
+                            assetClass = classes[r.instrumentId].orEmpty(),
                         )
                     }
                     .filter { it.changeMinor > 0 }
@@ -228,6 +231,7 @@ class HomeViewModel(private val container: AppContainer) : ViewModel() {
                             valueMinor = 0L,
                             changeMinor = r.dayPnlMinor,
                             changePct = r.dayPct,
+                            assetClass = classes[r.instrumentId].orEmpty(),
                         )
                     }
                     .filter { it.changeMinor < 0 }

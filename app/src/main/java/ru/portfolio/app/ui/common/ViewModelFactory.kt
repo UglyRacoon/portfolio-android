@@ -125,6 +125,9 @@ fun dateOf(v: Any?): LocalDate? = when (v) {
     else -> null
 }
 
+/** Дата из epoch day (формат дат ISS, импорта и истории цен). */
+fun epochDate(v: Int?): LocalDate? = v?.let { LocalDate.ofEpochDay(it.toLong()) }
+
 fun dateInt(d: LocalDate): Int = d.year * 10000 + d.monthValue * 100 + d.dayOfMonth
 
 fun numOrNull(v: Any?): Double? = (v as? Number)?.toDouble()?.takeIf { !it.isNaN() }
@@ -166,6 +169,7 @@ fun kindLabel(raw: String): String {
         "DIV" in u -> "Дивиденд"
         "COUPON" in u -> "Купон"
         "REDEMP" in u || "MATUR" in u -> "Погашение"
+        "AMORT" in u -> "Амортизация"
         else -> raw
     }
 }

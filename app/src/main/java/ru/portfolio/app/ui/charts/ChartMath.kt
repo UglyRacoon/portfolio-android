@@ -40,6 +40,9 @@ import ru.portfolio.app.ui.theme.AppType
 data class ChartPoint(val x: Float, val y: Double, val label: String? = null)
 
 @Immutable
+/** Горизонтальная пунктирная линия (например, средняя цена позиции) с подписью справа над линией. */
+data class ChartRefLine(val value: Double, val label: String, val color: Color)
+
 data class ChartSeries(
     val label: String,
     val points: List<ChartPoint>,
@@ -479,4 +482,20 @@ internal fun DrawScope.drawHover(
         Rect(f.left, f.top, f.right, f.bottom),
         scheme.surface, scheme.outline, scheme.onSurface, scheme.onSurfaceVariant,
     )
+}
+
+/** Пунктирная горизонтальная линия по значению оси Y; подпись выровнена по правому краю над линией. */
+internal fun DrawScope.drawReferenceLine(f: ChartMapper, line: ChartRefLine, measurer: TextMeasurer) {
+    val y = f.y(line.value)
+    if (!y.isFinite() || y < f.top || y > f.bottom) return
+    val w = 1.dp.toPx()
+    drawLine(
+        line.color,
+        Offset(f.left, y),
+        Offset(f.right, y),
+        strokeWidth = w,
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(w * 6f, w * 4f)),
+    )
+    val t = measurer.measureLine(line.label)
+    drawText(t, line.color, Offset(f.right - t.size.width, y - t.size.height - 2.dp.toPx()))
 }

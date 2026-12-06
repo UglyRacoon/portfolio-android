@@ -2,6 +2,7 @@ package ru.portfolio.app.ui.assets
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -10,11 +11,21 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import ru.portfolio.app.data.db.AppDatabase
+import ru.portfolio.app.data.db.toDomainActions
 import ru.portfolio.app.data.repo.AnalyticsRepository
+import ru.portfolio.app.data.repo.PortfolioRepository
 import ru.portfolio.app.domain.model.AssetRow
+import ru.portfolio.app.domain.model.BondPaymentKind
+import ru.portfolio.app.domain.model.Operation
 import ru.portfolio.app.ui.common.Load
+import ru.portfolio.app.ui.common.epochDate
+import ru.portfolio.app.ui.common.kindLabel
 import ru.portfolio.app.ui.common.loadCatching
+import ru.portfolio.app.ui.common.moneyOf
 import ru.portfolio.app.ui.common.numOf
+import java.time.LocalDate
 
 enum class AssetSort(val label: String) {
     VALUE("Стоимость"), PNL("P&L"), PNL_PCT("P&L %"), DAY("День"), YIELD("Див. доходность"), NAME("А–Я")
@@ -27,10 +38,23 @@ data class AssetsFilter(
     val desc: Boolean = true,
 )
 
+/** Строка вкладки «Операции»: текущие операции портфеля, новые сверху. */
+data class PortfolioOpLine(val date: LocalDate?, val title: String, val subtitle: String, val amount: String)
+
+/** Строка вкладки «Корпоративные действия»: сплиты, смена ISIN, амортизации и погашения облигаций. */
+data class CorpLine(val date: LocalDate, val title: String, val subtitle: String?)
+
 class AssetsViewModel(
     private val portfolioId: Long?,
     private val analytics: AnalyticsRepository,
+    private val portfolios: PortfolioRepository,
+    private val db: AppDatabase,
 ) : ViewModel() {
+
+    private val _ops = MutableStateFlow<List<PortfolioOpLine>>(emptyList())
+    val ops: StateFlow<List<PortfolioOpLine>> = _ops.asStateFlow()
+    private val _actions = MutableStateFlow<List<CorpLine>>(emptyList())
+    val actions: StateFlow<List<CorpLine>> = _actions.asStateFlow()
 
     private val _load = MutableStateFlow<Load<List<AssetRow>>>(Load.Loading)
     val load: StateFlow<Load<List<AssetRow>>> = _load.asStateFlow()
@@ -44,6 +68,48 @@ class AssetsViewModel(
 
     init {
         refresh()
+        viewModelScope.launch {
+            portfolios.observeOperations(portfolioId).collect { list -> loadTabs(list) }
+        }
+    }
+
+    private suspend fun loadTabs(list: List<Operation>) {
+        val (ops, actions) = withContext(Dispatchers.IO) {
+            val secids = db.instrumentDao().getAll().associate { it.id to it.secid }
+            val ids = list.mapNotNull { it.instrumentId }.toSet()
+
+            val ops = list
+                .sortedWith(compareByDescending<Operation> { it.tradeDate }.thenByDescending { it.ts })
+                .take(MAX_OPS)
+                .map { o ->
+                    PortfolioOpLine(
+                        date = epochDate(o.tradeDate),
+                        title = o.type.label,
+                        subtitle = o.instrumentId?.let { secids[it] } ?: "Денежная операция",
+                        amount = moneyOf(o.amountMinor),
+                    )
+                }
+
+            val splitsAndSwaps = db.corporateActionDao().getAll()
+                .filter { it.instrumentId in ids }
+                .toDomainActions()
+                .mapNotNull { a ->
+                    epochDate(a.exDate)?.let { d ->
+                        CorpLine(d, "${secids[a.instrumentId] ?: "Инструмент"} · ${a.type.label}", "Соотношение ${a.num}:${a.den}")
+                    }
+                }
+            // Амортизации и погашения облигаций берутся из графика выплат облигаций
+            val bondEvents = db.bondPaymentDao().getAll()
+                .filter { it.instrumentId in ids && (it.kind == BondPaymentKind.AMORT.name || it.kind == BondPaymentKind.MATURITY.name) }
+                .mapNotNull { p ->
+                    epochDate(p.payDate)?.let { d ->
+                        CorpLine(d, "${secids[p.instrumentId] ?: "Облигация"} · ${kindLabel(p.kind)}", null)
+                    }
+                }
+            ops to (splitsAndSwaps + bondEvents).sortedByDescending { it.date }
+        }
+        _ops.value = ops
+        _actions.value = actions
     }
 
     fun refresh() {
@@ -76,3 +142,5 @@ class AssetsViewModel(
         return filtered.sortedWith(if (f.desc) cmp.reversed() else cmp)
     }
 }
+
+private const val MAX_OPS = 200

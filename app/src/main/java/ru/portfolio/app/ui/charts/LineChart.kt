@@ -51,14 +51,20 @@ fun LineChart(
     xFormatter: (Float) -> String = { formatDate(LocalDate.ofEpochDay(it.toLong())) },
     yFormatter: (Double) -> String = { formatCompact(it) },
     valueFormatter: (Double) -> String = { formatMoney(it) },
+    refLine: ChartRefLine? = null,
 ) {
     val data = remember(series) { series.map { it.prepared() } }
-    val bounds = remember(data) { data.bounds() }
+    // Опорная линия входит в диапазон Y, чтобы всегда была видна
+    val bounds = remember(data, refLine) {
+        data.bounds()?.let { b ->
+            refLine?.let { r -> DataBounds(b.xMin, b.xMax, minOf(b.yMin, r.value), maxOf(b.yMax, r.value)) } ?: b
+        }
+    }
     Column(modifier) {
         if (bounds == null) {
             ChartEmptyBox(height, emptyText)
         } else {
-            LineChartBody(data, bounds, height, fillFirst, xFormatter, yFormatter, valueFormatter)
+            LineChartBody(data, bounds, height, fillFirst, xFormatter, yFormatter, valueFormatter, refLine)
             if (showLegend && data.size > 1) SeriesLegend(data)
         }
     }
@@ -73,6 +79,7 @@ private fun LineChartBody(
     xFormatter: (Float) -> String,
     yFormatter: (Double) -> String,
     valueFormatter: (Double) -> String,
+    refLine: ChartRefLine?,
 ) {
     val scheme = MaterialTheme.colorScheme
     val extra = MaterialTheme.portfolio
@@ -112,6 +119,7 @@ private fun LineChartBody(
             val w = if (i == 0) 2.dp.toPx() else 1.5.dp.toPx()
             drawSeries(f, data[i], w, f.right)
         }
+        refLine?.let { drawReferenceLine(f, it, measurer) }
 
         val hit = hoverX?.let { hitTest(data, f.xValue(it)) }
         if (hit != null) {

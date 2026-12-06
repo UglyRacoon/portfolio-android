@@ -41,6 +41,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.LazyListScope
+import ru.portfolio.app.ui.components.DenseRow
+import ru.portfolio.app.ui.components.Hairline
+import ru.portfolio.app.ui.components.InstrumentGlyph
+import ru.portfolio.app.ui.components.SectionHeader
+import ru.portfolio.app.ui.components.formatDate
+import ru.portfolio.app.ui.components.glyphKindOf
 import ru.portfolio.app.domain.model.AssetRow
 import ru.portfolio.app.ui.common.LoadBox
 import ru.portfolio.app.ui.common.classLabel
@@ -64,21 +71,11 @@ fun AssetsScreen(
     val load by vm.load.collectAsState()
     val filter by vm.filter.collectAsState()
     val visible by vm.visible.collectAsState()
+    val ops by vm.ops.collectAsState()
+    val actions by vm.actions.collectAsState()
     var tab by rememberSaveable { mutableStateOf(PortfolioTab.ASSETS) }
 
     LoadBox(load, vm::refresh, modifier.fillMaxSize()) { rows ->
-        if (rows.isEmpty()) {
-            Column(Modifier.fillMaxSize()) {
-                Title()
-                PortfolioTabs(tab) { tab = it }
-                if (tab == PortfolioTab.ASSETS) {
-                    EmptyState("Активов пока нет", description = "Добавьте операции, и здесь появятся позиции")
-                } else {
-                    PlaceholderTab(tab, onOpenJournal)
-                }
-            }
-            return@LoadBox
-        }
         val classes = remember(rows) { rows.map { it.assetClass.toString() }.distinct() }
         LazyColumn(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
@@ -87,7 +84,11 @@ fun AssetsScreen(
             item { Title() }
             item { PortfolioTabs(tab) { tab = it } }
             if (tab != PortfolioTab.ASSETS) {
-                item { PlaceholderTab(tab, onOpenJournal) }
+                portfolioTabItems(tab, ops, actions, onOpenJournal)
+                return@LazyColumn
+            }
+            if (rows.isEmpty()) {
+                item { EmptyState("Активов пока нет", description = "Добавьте операции, и здесь появятся позиции") }
                 return@LazyColumn
             }
             item { Summary(rows) }
@@ -197,21 +198,57 @@ private fun PortfolioTabs(selected: PortfolioTab, onSelect: (PortfolioTab) -> Un
     }
 }
 
-@Composable
-private fun PlaceholderTab(tab: PortfolioTab, onOpenJournal: () -> Unit) {
-    if (tab == PortfolioTab.OPERATIONS) {
-        EmptyState(
-            "Все операции — в журнале",
-            description = "Там можно отфильтровать сделки, выплаты и комиссии, а также добавить новую операцию.",
-            action = {
+/** Содержимое вкладок «Операции» и «Корпоративные действия». */
+private fun LazyListScope.portfolioTabItems(
+    tab: PortfolioTab,
+    ops: List<PortfolioOpLine>,
+    actions: List<CorpLine>,
+    onOpenJournal: () -> Unit,
+) {
+    when (tab) {
+        PortfolioTab.OPERATIONS -> {
+            item { SectionHeader("Текущие операции") }
+            if (ops.isEmpty()) {
+                item { EmptyState("Операций пока нет", description = "Добавьте сделку или импортируйте отчёт") }
+            } else {
+                items(ops) { o ->
+                    Column {
+                        DenseRow(
+                            title = o.title,
+                            subtitle = (o.date?.let { formatDate(it) } ?: "—") + " · " + o.subtitle,
+                            trailing = { Text(o.amount, style = MaterialTheme.typography.bodyMedium) },
+                        )
+                        Hairline()
+                    }
+                }
+            }
+            item {
                 Button(onClick = onOpenJournal) { Text("Открыть журнал") }
-            },
-        )
-    } else {
-        EmptyState(
-            "Корпоративных действий нет",
-            description = "Сплиты, конвертации и другие действия появятся после синхронизации и импорта.",
-        )
+            }
+        }
+        PortfolioTab.ACTIONS -> {
+            item { SectionHeader("Корпоративные действия") }
+            if (actions.isEmpty()) {
+                item {
+                    EmptyState(
+                        "Корпоративных действий нет",
+                        description = "Сплиты и смена ISIN появляются, только если записаны в базу: автоматической загрузки " +
+                            "этих событий пока нет. Амортизации и погашения облигаций показываются по данным о выплатах.",
+                    )
+                }
+            } else {
+                items(actions) { a ->
+                    Column {
+                        DenseRow(
+                            title = a.title,
+                            subtitle = (formatDate(a.date) + (a.subtitle?.let { " · $it" } ?: "")),
+                        )
+                        Hairline()
+                    }
+                }
+            }
+        }
+        PortfolioTab.ASSETS -> Unit
     }
 }
 
@@ -270,7 +307,7 @@ private fun AssetCard(row: AssetRow, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Avatar(row.secid)
+            InstrumentGlyph(glyphKindOf(row.assetClass.toString()))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(row.secid, style = AppType.NumberDense, maxLines = 1)
@@ -310,21 +347,5 @@ private fun AssetCard(row: AssetRow, onClick: () -> Unit) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun Avatar(secid: String) {
-    val palette = MaterialTheme.portfolio.categorical
-    val color = palette[(secid.hashCode() and 0x7fffffff) % palette.size]
-    Box(
-        Modifier.size(40.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            secid.take(2),
-            style = AppType.Label.copy(fontWeight = FontWeight.SemiBold),
-            color = color,
-        )
     }
 }

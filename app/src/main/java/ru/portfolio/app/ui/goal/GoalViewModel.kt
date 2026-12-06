@@ -127,7 +127,10 @@ class GoalViewModel(
     private fun project(f: GoalForm): GoalResultUi? {
         val target = rub(f.target)?.takeIf { it > 0 } ?: return null
         val date = parseDate(f.date)
-        val months = if (date != null) GoalProjection.monthsUntil(dateInt(LocalDate.now()), dateInt(date)) else 600
+        // monthsUntil принимает epoch day, а не yyyyMMdd
+        val months = if (date != null) {
+            GoalProjection.monthsUntil(LocalDate.now().toEpochDay().toInt(), date.toEpochDay().toInt())
+        } else 600
         val targetType = runCatching { ru.portfolio.app.domain.model.GoalTargetType.valueOf(f.type) }
             .getOrDefault(ru.portfolio.app.domain.model.GoalTargetType.CAPITAL)
         val params = GoalParams(

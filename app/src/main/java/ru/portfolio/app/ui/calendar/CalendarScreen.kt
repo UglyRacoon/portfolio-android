@@ -87,10 +87,13 @@ fun CalendarScreen(vm: CalendarViewModel, modifier: Modifier = Modifier) {
 
             val now = java.time.YearMonth.now()
             val existing = months.associateBy { it.ym }
-            val display = (1..12).map { month ->
-                val ym = java.time.YearMonth.of(now.year, month)
-                existing[ym] ?: CalMonth(ym, "${monthLabel(ym)} ${ym.year}", 0L, emptyList())
-            }
+            // Диапазон: весь текущий год плюс все месяцы с событиями (в том числе будущие годы)
+            val first = minOf(java.time.YearMonth.of(now.year, 1), months.minOf { it.ym })
+            val last = maxOf(java.time.YearMonth.of(now.year, 12), months.maxOf { it.ym })
+            val display = generateSequence(first) { it.plusMonths(1) }
+                .takeWhile { !it.isAfter(last) }
+                .map { ym -> existing[ym] ?: CalMonth(ym, "${monthLabel(ym)} ${ym.year}", 0L, emptyList()) }
+                .toList()
             val defaultMonth = display.lastOrNull { it.events.isNotEmpty() } ?: display.last()
             val total = display.sumOf { it.totalMinor }
             val count = display.sumOf { it.events.size }
@@ -133,7 +136,12 @@ fun CalendarScreen(vm: CalendarViewModel, modifier: Modifier = Modifier) {
                         )
                         BarChart(
                             items = chartMonths.map {
-                                BarItem(monthLabel(it.ym), it.totalMinor / 100.0)
+                                BarItem(
+                                    label = chartLabel(it.ym, now.year),
+                                    value = it.totalMinor / 100.0,
+                                    // Месяц только с ожидаемыми выплатами — прогноз (штриховка)
+                                    forecast = it.events.isNotEmpty() && it.events.all { e -> !e.received },
+                                )
                             },
                             height = 176.dp,
                         )
@@ -192,6 +200,10 @@ private val MONTH_LABELS = arrayOf(
 )
 
 private fun monthLabel(ym: java.time.YearMonth): String = MONTH_LABELS[ym.monthValue - 1]
+
+/** Подпись столбца: для текущего года — месяц, для других лет — месяц и две цифры года. */
+private fun chartLabel(ym: java.time.YearMonth, currentYear: Int): String =
+    if (ym.year == currentYear) monthLabel(ym) else "${monthLabel(ym)} ${ym.year % 100}"
 
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier = Modifier) {

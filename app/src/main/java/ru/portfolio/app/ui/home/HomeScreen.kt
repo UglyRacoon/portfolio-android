@@ -34,13 +34,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 import ru.portfolio.app.data.db.GoalEntity
 import ru.portfolio.app.domain.model.PayoutEvent
 import ru.portfolio.app.domain.model.PortfolioSummary
 import ru.portfolio.app.ui.charts.ChartSeries
 import ru.portfolio.app.ui.charts.LineChart
 import ru.portfolio.app.ui.components.AppIcons
+import ru.portfolio.app.ui.components.InstrumentGlyph
+import ru.portfolio.app.ui.components.glyphKindOf
 import ru.portfolio.app.ui.components.PortfolioCard
+import ru.portfolio.app.ui.common.dateOf
+import ru.portfolio.app.ui.common.remainingText
 import ru.portfolio.app.ui.components.formatDate
 import ru.portfolio.app.ui.components.formatMoney
 import ru.portfolio.app.ui.components.formatPercent
@@ -316,11 +321,15 @@ private fun PeriodRow(selected: HistoryRange, onSelected: (HistoryRange) -> Unit
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(4.dp))
+                // Индикатор всегда одинакового размера и толщины; выделение только цветом
                 Box(
                     Modifier
                         .height(2.dp)
-                        .fillMaxWidth(if (on) 0.7f else 0f)
-                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)),
+                        .fillMaxWidth(0.7f)
+                        .background(
+                            if (on) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            RoundedCornerShape(2.dp),
+                        ),
                 )
             }
         }
@@ -424,7 +433,7 @@ private fun Movers(state: HomeUiState, onNavigate: (Route) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Avatar(mover.ticker)
+                    InstrumentGlyph(glyphKindOf(mover.assetClass))
                     Column(Modifier.weight(1f)) {
                         Text(
                             mover.ticker,
@@ -459,21 +468,6 @@ private fun Movers(state: HomeUiState, onNavigate: (Route) -> Unit) {
     }
 }
 
-@Composable
-private fun Avatar(ticker: String) {
-    val palette = MaterialTheme.portfolio.categorical
-    val color = palette[(ticker.hashCode() and 0x7fffffff) % palette.size]
-    Box(
-        Modifier.size(36.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            ticker.take(2),
-            style = AppType.Caption.copy(fontWeight = FontWeight.SemiBold),
-            color = color,
-        )
-    }
-}
 
 // ---------------------------------------------------------------- Выплаты
 
@@ -612,6 +606,16 @@ private fun Goal(goal: GoalEntity?, summary: PortfolioSummary, onNavigate: (Rout
                     style = AppType.Caption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // Оставшееся время до цели; если срок не задан, строки нет
+                goal.targetDate?.let { dateOf(it) }?.let { target ->
+                    val left = remainingText(LocalDate.now(), target)
+                    Text(
+                        if (left != null) "Осталось $left · до ${formatDate(target)}"
+                        else "Срок ${formatDate(target)} уже наступил",
+                        style = AppType.Caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import ru.portfolio.app.domain.model.AssetRow
 import ru.portfolio.app.ui.charts.BarChart
 import ru.portfolio.app.ui.charts.BarItem
+import ru.portfolio.app.ui.charts.ChartRefLine
 import ru.portfolio.app.ui.charts.ChartSeries
 import ru.portfolio.app.ui.charts.LineChart
 import ru.portfolio.app.ui.common.SignedText
@@ -39,8 +40,17 @@ import java.math.RoundingMode
 
 private val PERIODS = listOf(1 to "1М", 6 to "6М", 12 to "1Г", 0 to "Всё")
 
+/** Средняя цена покупки (руб. за единицу) по позиции; null, если позиции нет. */
+internal fun avgPriceOf(r: AssetRow): Double? =
+    if (r.qty.signum() != 0) r.costMinor / 100.0 / r.qty.toDouble() else null
+
 @Composable
-internal fun PriceSection(series: List<ChartSeries>, period: Int, onPeriod: (Int) -> Unit) {
+internal fun PriceSection(
+    series: List<ChartSeries>,
+    period: Int,
+    onPeriod: (Int) -> Unit,
+    avgPrice: Double? = null,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PERIODS.forEach { (m, label) -> FilterChip(label = label, selected = period == m, onClick = { onPeriod(m) }) }
@@ -48,7 +58,14 @@ internal fun PriceSection(series: List<ChartSeries>, period: Int, onPeriod: (Int
         if (series.isEmpty()) {
             EmptyState("Нет истории цен", description = "Данные появятся после синхронизации")
         } else {
-            Box(Modifier.fillMaxWidth().heightIn(max = 220.dp)) { LineChart(series) }
+            val ref = avgPrice?.takeIf { it.isFinite() && it > 0.0 }?.let {
+                ChartRefLine(
+                    value = it,
+                    label = "Ср. цена " + formatMoney(BigDecimal.valueOf(it)),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Box(Modifier.fillMaxWidth().heightIn(max = 220.dp)) { LineChart(series, refLine = ref) }
         }
     }
 }
@@ -126,7 +143,7 @@ internal fun CouponsSection(bars: List<BarItem>, lines: List<PayLine>) {
             SectionHeader("График выплат")
             Box(Modifier.fillMaxWidth().heightIn(max = 200.dp)) { BarChart(bars) }
         }
-        PaymentsSection("Купоны и погашение", lines, "Нет предстоящих выплат")
+        PaymentsSection("Купоны и погашение", lines, "Выплат по облигации нет")
     }
 }
 

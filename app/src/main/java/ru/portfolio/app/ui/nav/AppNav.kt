@@ -206,7 +206,7 @@ fun AppNav(container: AppContainer) {
             )
 
             Route.Assets -> {
-                val vm = rememberViewModel(key = "assets-$filterKey") { AssetsViewModel(activePid, container.analytics) }
+                val vm = rememberViewModel(key = "assets-$filterKey") { AssetsViewModel(activePid, container.analytics, container.portfolios, container.db) }
                 androidx.compose.foundation.layout.Column(Modifier.fillMaxSize()) {
                     AssetsScreen(
                         vm = vm,

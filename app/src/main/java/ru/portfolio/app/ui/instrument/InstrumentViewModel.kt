@@ -1,5 +1,6 @@
 package ru.portfolio.app.ui.instrument
 
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -14,17 +15,20 @@ import ru.portfolio.app.data.repo.AnalyticsRepository
 import ru.portfolio.app.data.repo.PortfolioRepository
 import ru.portfolio.app.domain.model.AssetRow
 import ru.portfolio.app.domain.model.Operation
+import ru.portfolio.app.domain.model.PayoutKind
+import ru.portfolio.app.domain.model.PayoutStatus
 import ru.portfolio.app.ui.charts.BarItem
+import ru.portfolio.app.ui.charts.ChartPoint
 import ru.portfolio.app.ui.charts.ChartSeries
 import ru.portfolio.app.ui.common.Load
 import ru.portfolio.app.ui.common.anyText
-import ru.portfolio.app.ui.common.dateInt
-import ru.portfolio.app.ui.common.dateOf
+import ru.portfolio.app.ui.common.epochDate
 import ru.portfolio.app.ui.common.kindLabel
 import ru.portfolio.app.ui.common.loadCatching
 import ru.portfolio.app.ui.common.moneyOf
 import ru.portfolio.app.ui.common.numOf
 import ru.portfolio.app.ui.common.numOrNull
+import ru.portfolio.app.ui.common.periodStartEpochDay
 import ru.portfolio.app.ui.components.formatDate
 import ru.portfolio.app.ui.components.formatPercent
 import java.time.LocalDate
@@ -35,6 +39,7 @@ data class OpLine(val date: LocalDate?, val title: String, val detail: String, v
 data class InstrumentUi(
     val secid: String,
     val name: String,
+    val assetClass: String,
     val isBond: Boolean,
     val price: String?,
     val info: List<Pair<String, String>>,
@@ -50,6 +55,8 @@ data class InstrumentState(
     val ops: List<OpLine> = emptyList(),
     val period: Int = 12,
     val series: List<ChartSeries> = emptyList(),
+    /** Оценочные будущие дивиденды из аналитики (статус ESTIMATED); объявленные уже есть в dividends. */
+    val estimatedDividends: List<PayLine> = emptyList(),
 )
 
 class InstrumentViewModel(
@@ -68,7 +75,7 @@ class InstrumentViewModel(
         reload()
         viewModelScope.launch {
             portfolios.observeInstrumentOperations(instrumentId).collect { ops ->
-                _state.update { it.copy(ops = ops.sortedByDescending { o -> dateOf(o.tradeDate) ?: LocalDate.MIN }.map(::opLine)) }
+                _state.update { it.copy(ops = ops.sortedByDescending { o -> epochDate(o.tradeDate) ?: LocalDate.MIN }.map(::opLine)) }
             }
         }
     }
@@ -76,25 +83,26 @@ class InstrumentViewModel(
     fun reload() {
         viewModelScope.launch { loadStatic() }
         viewModelScope.launch {
-            val row = runCatching { analytics.analyze(portfolioId).rows.firstOrNull { it.instrumentId == instrumentId } }
-                .getOrNull()
-            _state.update { it.copy(position = row) }
+            val result = runCatching { analytics.analyze(portfolioId) }.getOrNull()
+            val row = result?.rows?.firstOrNull { it.instrumentId == instrumentId }
+            val estimated = result?.forecast.orEmpty()
+                .filter {
+                    it.instrumentId == instrumentId && it.kind == PayoutKind.DIVIDEND &&
+                        it.status == PayoutStatus.ESTIMATED
+                }
+                .map { PayLine(LocalDate.ofEpochDay(it.date.toLong()), moneyOf(it.netMinor), "Прогноз") }
+            _state.update { it.copy(position = row, estimatedDividends = estimated) }
         }
     }
 
     fun setPeriod(months: Int) = _state.update { it.copy(period = months, series = series(months)) }
 
+    /** Серия цен за выбранный период. Даты истории — epoch day, отсечка считается в том же формате. */
     private fun series(months: Int): List<ChartSeries> {
-        val cut = if (months <= 0) 0 else dateInt(LocalDate.now().minusMonths(months.toLong()))
-        val v = history.filter { it.first >= cut }.map { it.second }
-        return if (v.size < 2) emptyList() else listOf(
-            ChartSeries(
-                label = "Цена",
-                points = history.filter { it.first >= cut }.map {
-                    ru.portfolio.app.ui.charts.ChartPoint(x = it.first.toFloat(), y = it.second)
-                },
-                color = androidx.compose.ui.graphics.Color(0xFF2D52C4),
-            )
+        val cut = periodStartEpochDay(months, LocalDate.now())
+        val points = history.filter { it.first >= cut }.map { ChartPoint(x = it.first.toFloat(), y = it.second) }
+        return if (points.size < 2) emptyList() else listOf(
+            ChartSeries(label = "Цена", points = points, color = Color(0xFF2D52C4)),
         )
     }
 
@@ -117,7 +125,7 @@ class InstrumentViewModel(
                     if (isBond) {
                         add("Номинал" to anyText(inst.faceValue))
                         add("Купон" to (inst.couponPeriod?.let { "$it дн." } ?: "—"))
-                        add("Погашение" to (dateOf(inst.matDate)?.let { formatDate(it) } ?: "—"))
+                        add("Погашение" to (epochDate(inst.matDate)?.let { formatDate(it) } ?: "—"))
                     }
                 }
                 val bond = if (isBond) listOf(
@@ -125,21 +133,29 @@ class InstrumentViewModel(
                     "Доходность к погашению (YTM)" to (numOrNull(quote?.yieldPct)?.let { formatPercent(it) } ?: "—"),
                 ) else emptyList()
 
-                val dl = divs.mapNotNull { d -> dateOf(d.payDate ?: d.recordDate)?.let { it to numOf(d.perShare) } }
+                // Дивиденды: прошедшие и объявленные будущие, новые сверху
+                val dl = divs.mapNotNull { d -> epochDate(d.payDate ?: d.recordDate)?.let { it to numOf(d.perShare) } }
                     .sortedByDescending { it.first }
                     .map { (dt, a) -> PayLine(dt, moneyOf(a), if (dt.isAfter(today)) "Ожидается" else null) }
 
-                val up = pays.mapNotNull { p -> dateOf(p.payDate)?.let { Triple(it, numOf(p.perBond), p.kind) } }
-                    .filter { !it.first.isBefore(today) }
-                    .sortedBy { it.first }
-                    .take(20)
-                val cl = up.map { (dt, a, t) -> PayLine(dt, moneyOf(a), kindLabel(t)) }
-                val bars = up.take(12).map { (dt, a, _) ->
-                    BarItem("%02d.%02d".format(dt.monthValue, dt.year % 100), a)
+                // Купоны и погашения: все события, прошедшие и будущие
+                val payments = pays.mapNotNull { p ->
+                    epochDate(p.payDate)?.let { Payment(it, numOf(p.perBond), p.kind, p.isEstimated) }
+                }.sortedBy { it.date }
+                val cl = payments.sortedByDescending { it.date }.map { p ->
+                    val sub = listOfNotNull(kindLabel(p.kind), if (p.date.isAfter(today)) "Ожидается" else null)
+                        .joinToString(" · ")
+                    PayLine(p.date, moneyOf(p.perBond), sub)
+                }
+                // График: последние 6 выплат и ближайшие 12; оценочные помечаются как прогноз
+                val past = payments.filter { !it.date.isAfter(today) }.takeLast(6)
+                val future = payments.filter { it.date.isAfter(today) }.take(12)
+                val bars = (past + future).map { p ->
+                    BarItem("%02d.%02d".format(p.date.monthValue, p.date.year % 100), p.perBond, forecast = p.estimated)
                 }
 
                 val ui = InstrumentUi(
-                    secid = inst.secid, name = inst.name, isBond = isBond,
+                    secid = inst.secid, name = inst.name, assetClass = inst.assetClass.toString(), isBond = isBond,
                     price = quote?.last?.let { moneyOf(it) },
                     info = info, bond = bond, dividends = dl, coupons = cl, couponBars = bars,
                 )
@@ -156,8 +172,10 @@ class InstrumentViewModel(
         }
     }
 
+    private class Payment(val date: LocalDate, val perBond: Double, val kind: String, val estimated: Boolean)
+
     private fun opLine(o: Operation) = OpLine(
-        date = dateOf(o.tradeDate),
+        date = epochDate(o.tradeDate),
         title = opTitle(o.type.toString()),
         detail = "${anyText(o.qty)} × ${anyText(o.price)}",
         amount = moneyOf(o.amountMinor),
