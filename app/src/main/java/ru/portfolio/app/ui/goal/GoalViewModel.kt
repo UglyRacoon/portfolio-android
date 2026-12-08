@@ -152,7 +152,7 @@ class GoalViewModel(
             ru.portfolio.app.ui.charts.ChartSeries(
                 label = line.kind.label,
                 points = line.values.mapIndexed { k, v ->
-                    ru.portfolio.app.ui.charts.ChartPoint(k.toFloat(), v)
+                    ru.portfolio.app.ui.charts.ChartPoint(k / 12f, v)
                 },
                 color = palette[i % palette.size],
             )

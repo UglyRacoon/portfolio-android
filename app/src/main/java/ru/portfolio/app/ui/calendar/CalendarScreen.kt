@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.portfolio.app.ui.charts.BarChart
 import ru.portfolio.app.ui.charts.BarItem
+import ru.portfolio.app.ui.charts.TimeframeMenu
 import ru.portfolio.app.ui.common.LoadBox
 import ru.portfolio.app.ui.components.EmptyState
 import ru.portfolio.app.ui.components.FilterChip
@@ -64,17 +65,6 @@ fun CalendarScreen(vm: CalendarViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(bottom = 2.dp),
                 )
             }
-            item {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CalPeriod.entries.forEach { p ->
-                        FilterChip(p.label, period == p, onClick = { vm.setPeriod(p) })
-                    }
-                }
-            }
-
             if (months.isEmpty()) {
                 item {
                     EmptyState(
@@ -87,9 +77,12 @@ fun CalendarScreen(vm: CalendarViewModel, modifier: Modifier = Modifier) {
 
             val now = java.time.YearMonth.now()
             val existing = months.associateBy { it.ym }
-            // Диапазон: весь текущий год плюс все месяцы с событиями (в том числе будущие годы)
-            val first = minOf(java.time.YearMonth.of(now.year, 1), months.minOf { it.ym })
-            val last = maxOf(java.time.YearMonth.of(now.year, 12), months.maxOf { it.ym })
+            // Окно центрировано вокруг текущего месяца; 1Г всегда показывает ровно 12 месяцев.
+            val countMonths = period.months?.toInt()
+            val first = countMonths?.let { java.time.YearMonth.from(now).minusMonths((it / 2).toLong()) }
+                ?: (months.minOfOrNull { it.ym } ?: java.time.YearMonth.from(now))
+            val last = countMonths?.let { first.plusMonths((it - 1).toLong()) }
+                ?: (months.maxOfOrNull { it.ym } ?: java.time.YearMonth.from(now))
             val display = generateSequence(first) { it.plusMonths(1) }
                 .takeWhile { !it.isAfter(last) }
                 .map { ym -> existing[ym] ?: CalMonth(ym, "${monthLabel(ym)} ${ym.year}", 0L, emptyList()) }
@@ -129,21 +122,24 @@ fun CalendarScreen(vm: CalendarViewModel, modifier: Modifier = Modifier) {
             item {
                 PortfolioCard {
                     Column {
-                        Text(
-                            "По месяцам",
-                            style = AppType.Title,
-                            modifier = Modifier.padding(bottom = 4.dp),
-                        )
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("По месяцам", style = AppType.Title, modifier = Modifier.weight(1f))
+                            TimeframeMenu(period, CalPeriod.entries, { it.label }, vm::setPeriod)
+                        }
                         BarChart(
-                            items = chartMonths.map {
+                            items = chartMonths.map { month ->
+                                val received = month.events.filter { it.received }.sumOf { it.netMinor }
+                                val forecast = month.events.filter { !it.received }.sumOf { it.netMinor }
                                 BarItem(
-                                    label = chartLabel(it.ym, now.year),
-                                    value = it.totalMinor / 100.0,
-                                    // Месяц только с ожидаемыми выплатами — прогноз (штриховка)
-                                    forecast = it.events.isNotEmpty() && it.events.all { e -> !e.received },
+                                    label = chartLabel(month.ym, now.year),
+                                    value = (received + forecast) / 100.0,
+                                    receivedValue = received / 100.0,
+                                    forecastValue = forecast / 100.0,
                                 )
                             },
                             height = 176.dp,
+                            receivedColor = MaterialTheme.portfolio.gain,
+                            forecastColor = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }

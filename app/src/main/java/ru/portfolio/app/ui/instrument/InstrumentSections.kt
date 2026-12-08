@@ -21,6 +21,7 @@ import ru.portfolio.app.ui.charts.BarItem
 import ru.portfolio.app.ui.charts.ChartRefLine
 import ru.portfolio.app.ui.charts.ChartSeries
 import ru.portfolio.app.ui.charts.LineChart
+import ru.portfolio.app.ui.charts.TimeframeMenu
 import ru.portfolio.app.ui.common.SignedText
 import ru.portfolio.app.ui.common.numOf
 import ru.portfolio.app.ui.common.signedMoney
@@ -38,7 +39,7 @@ import ru.portfolio.app.ui.components.formatQuantity
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-private val PERIODS = listOf(1 to "1М", 6 to "6М", 12 to "1Г", 0 to "Всё")
+private val PERIODS = listOf(1 to "1М", 3 to "3М", 6 to "6М", 12 to "1Г", 0 to "Всё")
 
 /** Средняя цена покупки (руб. за единицу) по позиции; null, если позиции нет. */
 internal fun avgPriceOf(r: AssetRow): Double? =
@@ -52,8 +53,9 @@ internal fun PriceSection(
     avgPrice: Double? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PERIODS.forEach { (m, label) -> FilterChip(label = label, selected = period == m, onClick = { onPeriod(m) }) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text("История цены", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TimeframeMenu(period, PERIODS.map { it.first }, { m -> PERIODS.first { it.first == m }.second }, onPeriod)
         }
         if (series.isEmpty()) {
             EmptyState("Нет истории цен", description = "Данные появятся после синхронизации")

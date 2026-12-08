@@ -41,7 +41,10 @@ import ru.portfolio.app.ui.theme.portfolio
 
 /** Столбец: факт рисуется заливкой, прогноз — штриховкой. */
 @Immutable
-data class BarItem(val label: String, val value: Double, val forecast: Boolean = false)
+data class BarItem(
+    val label: String, val value: Double, val forecast: Boolean = false,
+    val receivedValue: Double? = null, val forecastValue: Double? = null,
+)
 
 @Composable
 fun BarChart(
@@ -52,13 +55,18 @@ fun BarChart(
     emptyText: String = "Нет данных",
     yFormatter: (Double) -> String = { formatCompact(it) },
     valueFormatter: (Double) -> String = { formatMoney(it) },
+    receivedColor: Color = color,
+    forecastColor: Color = MaterialTheme.portfolio.categorical[1],
 ) {
     Column(modifier) {
         if (items.isEmpty()) {
             ChartEmptyBox(height, emptyText)
         } else {
-            BarChartBody(items, height, color, yFormatter, valueFormatter)
-            if (items.any { it.forecast }) BarLegend(color)
+            BarChartBody(items, height, color, yFormatter, valueFormatter, receivedColor, forecastColor)
+            if (items.any { it.forecastValue != null || it.forecast }) {
+                if (items.any { it.receivedValue != null || it.forecastValue != null }) SplitLegend(receivedColor, forecastColor)
+                else BarLegend(color)
+            }
         }
     }
 }
@@ -78,6 +86,8 @@ private fun BarChartBody(
     color: Color,
     yFormatter: (Double) -> String,
     valueFormatter: (Double) -> String,
+    receivedColor: Color,
+    forecastColor: Color,
 ) {
     val scheme = MaterialTheme.colorScheme
     val grid = MaterialTheme.portfolio.chartGrid
@@ -87,7 +97,7 @@ private fun BarChartBody(
     var selected by remember { mutableStateOf<Int?>(null) }
 
     val axis = remember(items, yFormatter) {
-        val maxV = items.maxOf { maxOf(it.value, 0.0) }.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+        val maxV = items.maxOf { maxOf(it.value, it.receivedValue ?: 0.0, it.forecastValue ?: 0.0) }.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
         measurer.yAxis(niceScale(0.0, maxV, 4, includeZero = true), yFormatter)
     }
     val monthLabels = remember(items) { items.map { measurer.measureLine(it.label) } }
@@ -137,12 +147,21 @@ private fun BarChartBody(
             val v = maxOf(item.value, 0.0)
             if (v > 0.0 && v.isFinite()) {
                 val cx = f.x(i + 0.5f)
-                val x0 = cx - l.barWidth / 2f
-                val top = f.y(v)
-                val topLeft = Offset(x0, top)
-                val rect = Size(l.barWidth, maxOf(f.bottom - top, 1f))
-                val c = color.copy(alpha = if (sel == null || sel == i) 1f else 0.45f)
-                if (item.forecast) drawHatchedRect(topLeft, rect, c) else drawRect(c, topLeft, rect)
+                val split = item.receivedValue != null || item.forecastValue != null
+                val bars = if (split) listOf(
+                    item.receivedValue.orZero() to receivedColor,
+                    item.forecastValue.orZero() to forecastColor,
+                ) else listOf(v to color)
+                val width = if (split) l.barWidth * 0.48f else l.barWidth
+                bars.forEachIndexed { bi, (barValue, barColor) ->
+                    if (barValue > 0.0 && barValue.isFinite()) {
+                        val x0 = cx + (if (split) (bi - 0.5f) * width else 0f) - width / 2f
+                        val top = f.y(barValue)
+                        val rect = Size(width, maxOf(f.bottom - top, 1f))
+                        val c = barColor.copy(alpha = if (sel == null || sel == i) 1f else 0.45f)
+                        if (!split && item.forecast) drawHatchedRect(Offset(x0, top), rect, c) else drawRect(c, Offset(x0, top), rect)
+                    }
+                }
             }
             if (i % l.labelStep == 0) {
                 val t = monthLabels[i]
@@ -153,13 +172,14 @@ private fun BarChartBody(
 
         if (sel != null) {
             val item = items[sel]
-            val row = TooltipRow(
-                color,
+            val rows = if (item.receivedValue != null || item.forecastValue != null) listOf(
+                TooltipRow(receivedColor, measurer.measureLine("Получено", ChartTipStyle), measurer.measureLine(valueFormatter(item.receivedValue.orZero()), ChartTipStyle)),
+                TooltipRow(forecastColor, measurer.measureLine("Прогноз", ChartTipStyle), measurer.measureLine(valueFormatter(item.forecastValue.orZero()), ChartTipStyle)),
+            ) else listOf(TooltipRow(color,
                 measurer.measureLine(if (item.forecast) "Прогноз" else "Факт", ChartTipStyle),
-                measurer.measureLine(valueFormatter(item.value), ChartTipStyle),
-            )
+                measurer.measureLine(valueFormatter(item.value), ChartTipStyle)))
             drawChartTooltip(
-                measurer.measureLine(item.label), listOf(row), f.x(sel + 0.5f),
+                measurer.measureLine(item.label), rows, f.x(sel + 0.5f),
                 Rect(f.left, f.top, f.right, f.bottom),
                 scheme.surface, scheme.outline, scheme.onSurface, muted,
             )
@@ -203,6 +223,20 @@ private fun BarLegend(color: Color) {
                     if (hatched) drawHatchedRect(Offset.Zero, size, color) else drawRect(color)
                 }
                 Text(text, style = AppType.BodyDense, color = muted)
+            }
+        }
+    }
+}
+
+private fun Double?.orZero(): Double = this ?: 0.0
+
+@Composable
+private fun SplitLegend(received: Color, forecast: Color) {
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        listOf("Получено" to received, "Прогноз" to forecast).forEach { (label, tint) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Canvas(Modifier.size(10.dp)) { drawRect(tint) }
+                Text(label, style = AppType.BodyDense, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

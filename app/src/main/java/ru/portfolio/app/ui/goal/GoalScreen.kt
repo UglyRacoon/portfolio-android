@@ -20,6 +20,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,12 +33,14 @@ import ru.portfolio.app.ui.components.PortfolioCard
 import ru.portfolio.app.ui.components.SectionHeader
 import ru.portfolio.app.ui.components.formatMoney
 import ru.portfolio.app.ui.charts.ProjectionChart
+import ru.portfolio.app.ui.charts.TimeframeMenu
 import kotlin.math.roundToInt
 
 @Composable
 fun GoalScreen(vm: GoalViewModel, modifier: Modifier = Modifier) {
     val ui by vm.ui.collectAsState()
     val f = ui.form
+    var projectionYears by remember { mutableIntStateOf(0) }
 
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -73,8 +78,22 @@ fun GoalScreen(vm: GoalViewModel, modifier: Modifier = Modifier) {
         if (r == null) {
             EmptyState("Прогноза пока нет", description = "Укажите целевую сумму и корректную дату, чтобы увидеть расчёт")
         } else {
-            Box(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
-                ProjectionChart(scenarios = r.scenarios, goal = r.goal)
+            Column(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Сценарии", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    TimeframeMenu(projectionYears, listOf(1, 3, 5, 0), { y -> if (y == 0) "До цели" else "$y г" }, onSelected = {
+                        projectionYears = it
+                    })
+                }
+                val visibleScenarios = r.scenarios.map { line ->
+                    line.copy(points = if (projectionYears == 0) line.points else line.points.filter { it.x <= projectionYears.toFloat() })
+                }.filter { it.points.isNotEmpty() }
+                ProjectionChart(
+                    scenarios = visibleScenarios, goal = r.goal,
+                    xFormatter = { x -> "${x.toInt()} г${((x - x.toInt()) * 12).toInt().takeIf { it > 0 }?.let { " $it мес." } ?: ""}" },
+                    reachFormatter = { x -> "${x.toInt()} г${((x - x.toInt()) * 12).toInt().takeIf { it > 0 }?.let { " $it мес." } ?: ""}" },
+                )
             }
             PortfolioCard {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

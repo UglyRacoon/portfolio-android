@@ -40,6 +40,7 @@ import ru.portfolio.app.domain.model.PayoutEvent
 import ru.portfolio.app.domain.model.PortfolioSummary
 import ru.portfolio.app.ui.charts.ChartSeries
 import ru.portfolio.app.ui.charts.LineChart
+import ru.portfolio.app.ui.charts.TimeframeMenu
 import ru.portfolio.app.ui.components.AppIcons
 import ru.portfolio.app.ui.components.InstrumentGlyph
 import ru.portfolio.app.ui.components.glyphKindOf
@@ -268,8 +269,11 @@ private fun Change(label: String, amount: Long, percent: Double?) {
 private fun Chart(state: HomeUiState, onRangeSelected: (HistoryRange) -> Unit) {
     val value = state.historySeries.firstOrNull { it.kind == HistoryKind.VALUE }
     Column {
-        PeriodRow(state.range, onRangeSelected)
-        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("История портфеля", style = AppType.Label, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TimeframeMenu(state.range, HistoryRange.entries, { it.label }, onRangeSelected)
+        }
+        Spacer(Modifier.height(2.dp))
         if (value == null) {
             Box(
                 Modifier.fillMaxWidth().height(180.dp),
@@ -294,44 +298,6 @@ private fun Chart(state: HomeUiState, onRangeSelected: (HistoryRange) -> Unit) {
                 fillFirst = true,
                 showLegend = false,
             )
-        }
-    }
-}
-
-@Composable
-private fun PeriodRow(selected: HistoryRange, onSelected: (HistoryRange) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        HistoryRange.entries.forEach { range ->
-            val on = range == selected
-            Column(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable { onSelected(range) }
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    range.label,
-                    style = AppType.Label,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (on) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                // Индикатор всегда одинакового размера и толщины; выделение только цветом
-                Box(
-                    Modifier
-                        .height(2.dp)
-                        .fillMaxWidth(0.7f)
-                        .background(
-                            if (on) MaterialTheme.colorScheme.primary else Color.Transparent,
-                            RoundedCornerShape(2.dp),
-                        ),
-                )
-            }
         }
     }
 }
@@ -601,20 +567,18 @@ private fun Goal(goal: GoalEntity?, summary: PortfolioSummary, onNavigate: (Rout
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                 )
-                Text(
-                    formatPercent(fraction * 100.0) + " пути",
-                    style = AppType.Caption,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // Оставшееся время до цели; если срок не задан, строки нет
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatPercent(fraction * 100.0) + " пути", style = AppType.Caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    goal.targetDate?.let { dateOf(it) }?.let { target ->
+                        val left = remainingText(LocalDate.now(), target)
+                        if (left != null) Text(left, style = AppType.Caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 goal.targetDate?.let { dateOf(it) }?.let { target ->
-                    val left = remainingText(LocalDate.now(), target)
-                    Text(
-                        if (left != null) "Осталось $left · до ${formatDate(target)}"
-                        else "Срок ${formatDate(target)} уже наступил",
-                        style = AppType.Caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Text("До ${formatDate(target)}", style = AppType.Caption,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

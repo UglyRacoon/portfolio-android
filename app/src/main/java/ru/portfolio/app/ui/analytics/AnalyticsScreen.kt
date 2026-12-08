@@ -25,6 +25,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +41,7 @@ import ru.portfolio.app.ui.charts.ChartSeries
 import ru.portfolio.app.ui.charts.DonutChart
 import ru.portfolio.app.ui.charts.DonutSlice
 import ru.portfolio.app.ui.charts.LineChart
+import ru.portfolio.app.ui.charts.TimeframeMenu
 import ru.portfolio.app.ui.common.LoadBox
 import ru.portfolio.app.ui.components.EmptyState
 import ru.portfolio.app.ui.components.FilterChip
@@ -54,6 +58,7 @@ fun AnalyticsScreen(vm: AnalyticsViewModel, modifier: Modifier = Modifier) {
     val load by vm.load.collectAsState()
     val tab by vm.tab.collectAsState()
     val dim by vm.dim.collectAsState()
+    var compareMonths by remember { mutableIntStateOf(3) }
 
     Column(modifier.fillMaxSize()) {
         Text(
@@ -68,11 +73,11 @@ fun AnalyticsScreen(vm: AnalyticsViewModel, modifier: Modifier = Modifier) {
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 when (tab) {
-                    AnalyticsTab.OVERVIEW -> OverviewTab(d)
+                    AnalyticsTab.OVERVIEW -> OverviewTab(d, compareMonths) { compareMonths = it }
                     AnalyticsTab.DIVIDENDS -> DividendsTab(d)
                     AnalyticsTab.ALLOCATION -> AllocationTab(d, dim, vm::selectDim)
                     AnalyticsTab.PROFIT -> ProfitTab(d)
@@ -127,7 +132,7 @@ private fun TabRow(selected: AnalyticsTab, onSelect: (AnalyticsTab) -> Unit) {
 // ---------------------------------------------------------------- Обзор
 
 @Composable
-private fun OverviewTab(d: AnalyticsData) {
+private fun OverviewTab(d: AnalyticsData, compareMonths: Int, onMonths: (Int) -> Unit) {
     val summary = d.result.summary
     val c = d.compare
     val portfolioColor = MaterialTheme.colorScheme.primary
@@ -141,14 +146,9 @@ private fun OverviewTab(d: AnalyticsData) {
                     style = AppType.Title,
                     modifier = Modifier.weight(1f),
                 )
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    Text("3М", style = AppType.Label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                TimeframeMenu(compareMonths, listOf(1, 3, 6, 12, 0), { m -> when (m) {
+                    1 -> "1М"; 3 -> "3М"; 6 -> "6М"; 12 -> "1Г"; else -> "Всё"
+                } }, onMonths)
             }
 
             val alpha = c.alphaPp
@@ -176,7 +176,7 @@ private fun OverviewTab(d: AnalyticsData) {
                 )
             }
 
-            val series = compareSeries(d)
+            val series = compareSeries(d, compareMonths)
             if (series.isNotEmpty()) {
                 LineChart(
                     series = series,
@@ -231,10 +231,10 @@ private fun MetricRow(label: String, value: String) {
     }
 }
 
-private fun compareSeries(d: AnalyticsData): List<ChartSeries> {
+private fun compareSeries(d: AnalyticsData, months: Int): List<ChartSeries> {
     if (d.history.size < 2) return emptyList()
     val last = d.history.last().date
-    val from = last - 91
+    val from = if (months == 0) Int.MIN_VALUE else last - (months * 30)
     val window = d.history.filter { it.date >= from }
     if (window.size < 2) return emptyList()
     val start = window.first().date
@@ -275,6 +275,7 @@ private val IndexOrange = androidx.compose.ui.graphics.Color(0xFFF2A33C)
 
 @Composable
 private fun DividendsTab(d: AnalyticsData) {
+    var monthsShown by remember { mutableIntStateOf(12) }
     val div = d.dividends
     if (!div.hasData) {
         EmptyState("Выплат пока нет", description = "Дивиденды и купоны появятся после сделок и синхронизации")
@@ -288,18 +289,28 @@ private fun DividendsTab(d: AnalyticsData) {
         }
     }
 
-    Section("Полученные дивиденды")
     PortfolioCard {
-        BarChart(div.receivedBars, height = 178.dp)
+        Column {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Получено", style = AppType.Title, modifier = Modifier.weight(1f))
+                TimeframeMenu(monthsShown, listOf(3, 6, 12), { "${it}М" }, onSelected = { monthsShown = it })
+            }
+            BarChart(div.receivedBars.takeLast(monthsShown), height = 178.dp)
+        }
     }
 
-    Section("Прогноз выплат")
     PortfolioCard {
-        BarChart(
-            items = div.forecastBars,
-            height = 178.dp,
-            color = MaterialTheme.portfolio.categorical[1],
-        )
+        Column {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Прогноз выплат", style = AppType.Title, modifier = Modifier.weight(1f))
+                TimeframeMenu(monthsShown, listOf(3, 6, 12), { "${it}М" }, onSelected = { monthsShown = it })
+            }
+            BarChart(
+                items = div.forecastBars.take(monthsShown),
+                height = 178.dp,
+                color = MaterialTheme.portfolio.categorical[1],
+            )
+        }
     }
 
     val yields = d.result.rows

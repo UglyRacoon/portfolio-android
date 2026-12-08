@@ -18,8 +18,8 @@ import ru.portfolio.app.ui.common.monthTitle
 import java.time.LocalDate
 import java.time.YearMonth
 
-enum class CalPeriod(val label: String) {
-    ALL("Все"), M3("3 мес."), M12("12 мес."), RECEIVED("Получено"), FORECAST("Прогноз")
+enum class CalPeriod(val label: String, val months: Long?) {
+    M6("6М", 6), Y1("1Г", 12), Y2("2Г", 24), ALL("Всё", null)
 }
 
 data class CalEvent(val date: LocalDate, val secid: String, val kind: String, val netMinor: Long, val received: Boolean)
@@ -32,7 +32,7 @@ class CalendarViewModel(
 
     private val _load = MutableStateFlow<Load<List<CalEvent>>>(Load.Loading)
     val load: StateFlow<Load<List<CalEvent>>> = _load.asStateFlow()
-    private val _period = MutableStateFlow(CalPeriod.ALL)
+    private val _period = MutableStateFlow(CalPeriod.Y1)
     val period: StateFlow<CalPeriod> = _period.asStateFlow()
     private val _portfolioValue = MutableStateFlow(0L)
     val portfolioValue: StateFlow<Long> = _portfolioValue.asStateFlow()
@@ -71,20 +71,15 @@ class CalendarViewModel(
 
     private fun group(all: List<CalEvent>, p: CalPeriod): List<CalMonth> {
         val today = LocalDate.now()
-        val list = when (p) {
-            CalPeriod.ALL -> all
-            CalPeriod.RECEIVED -> all.filter { it.received }
-            CalPeriod.FORECAST -> all.filter { !it.received }
-            CalPeriod.M3 -> all.filter { !it.received && !it.date.isAfter(today.plusMonths(3)) }
-            CalPeriod.M12 -> all.filter { !it.received && !it.date.isAfter(today.plusMonths(12)) }
+        val from = p.months?.let { YearMonth.from(today).minusMonths(it / 2) }
+        val to = p.months?.let { from!!.plusMonths(it - 1) }
+        val list = all.filter { event ->
+            (from == null || YearMonth.from(event.date) >= from) &&
+                (to == null || YearMonth.from(event.date) <= to)
         }
-        val desc = p == CalPeriod.RECEIVED
         val months = list.groupBy { YearMonth.from(it.date) }.map { (ym, ev) ->
-            CalMonth(
-                ym, monthTitle(ym), ev.sumOf { it.netMinor },
-                if (desc) ev.sortedByDescending { it.date } else ev.sortedBy { it.date },
-            )
+            CalMonth(ym, monthTitle(ym), ev.sumOf { it.netMinor }, ev.sortedBy { it.date })
         }
-        return if (desc) months.sortedByDescending { it.ym } else months.sortedBy { it.ym }
+        return months.sortedBy { it.ym }
     }
 }
